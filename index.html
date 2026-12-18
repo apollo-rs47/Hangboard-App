@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hangboard</title>
+<meta name="description" content="Hangboard timer with saved workouts and a training log. Data stays on this device.">
+<meta name="theme-color" content="#16181b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hangboard">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#16181b;--card:#202328;--line:#2e3238;--ink:#f3efe8;--dim:#a3a39e;--wood:#d9a066;--hang:#ff5a36;--rest:#2fa58f;--prep:#e8b23a;--set:#3f7fd1;--r:14px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--line);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--wood);outline-offset:2px}
+.pri{background:var(--wood);color:#1b130b}
+.ghost{background:transparent;border:1px solid var(--line)}
+.danger{background:transparent;color:#ff8a70;border:1px solid #5a2b22}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 16px 0;max-width:720px;margin:0 auto}
+header h1{font-size:30px;line-height:1.05;margin:4px 0 12px;letter-spacing:-.02em}
+header h1 span{color:var(--wood)}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border-radius:12px;padding:4px}
+nav button{background:transparent;color:var(--dim)}
+nav button[aria-selected=true]{background:var(--line);color:var(--ink)}
+main{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+</style>
+<header>
+  <h1>Hang<span>board</span></h1>
+  <nav role="tablist">
+    <button id="tabW" role="tab" aria-selected="true">Workouts</button>
+    <button id="tabH" role="tab" aria-selected="false">History</button>
+  </nav>
+</header>
+
+<style>
+.board{display:block;width:100%;height:auto;margin:4px 0 18px}
+.wk{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;display:grid;gap:10px}
+.wk h2{font-size:20px;margin:0;line-height:1.2}
+.wk p{margin:0;color:var(--dim);font-size:15px}
+.big{font-size:22px;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>button{flex:1}
+.start{flex:2!important;font-size:18px;min-height:52px}
+.add{width:100%;min-height:52px;background:transparent;border:1.5px dashed var(--line);color:var(--dim)}
+</style>
+<main>
+<section id="vW">
+  <svg class="board" viewBox="0 0 400 92" aria-hidden="true">
+    <rect x="6" y="8" width="388" height="76" rx="14" fill="#c98f55"/>
+    <rect x="6" y="8" width="388" height="10" rx="5" fill="#e3b07a"/>
+    <rect x="26" y="30" width="80" height="16" rx="7" fill="#5c3a1c"/>
+    <rect x="160" y="30" width="80" height="16" rx="7" fill="#5c3a1c"/>
+    <rect x="294" y="30" width="80" height="16" rx="7" fill="#5c3a1c"/>
+    <circle cx="58" cy="66" r="9" fill="#5c3a1c"/><circle cx="82" cy="66" r="9" fill="#5c3a1c"/>
+    <rect x="150" y="58" width="100" height="14" rx="6" fill="#5c3a1c"/>
+    <circle cx="318" cy="66" r="9" fill="#5c3a1c"/><circle cx="342" cy="66" r="9" fill="#5c3a1c"/>
+  </svg>
+  <div id="wList"></div>
+  <button class="add" id="addW">+ New workout</button>
+</section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.stats div{background:var(--card);border-radius:var(--r);padding:12px}
+.stats b{display:block;font-size:26px;line-height:1.1}
+.stats span{color:var(--dim);font-size:13px}
+.day{color:var(--dim);font-size:14px;font-weight:600;margin:18px 0 8px}
+.ent{background:var(--card);border-radius:var(--r);padding:14px 16px;margin-bottom:8px}
+.ent summary{list-style:none;cursor:pointer;display:grid;gap:2px}
+.ent summary::-webkit-details-marker{display:none}
+.ent .t{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.ent .t small{color:var(--dim);font-weight:400}
+.ent .m{color:var(--dim);font-size:15px}
+.ent .n{margin:10px 0 0;white-space:pre-wrap}
+.ent .row{margin-top:12px}
+.bars{display:grid;gap:6px;margin:4px 0 6px}
+.bar{display:grid;grid-template-columns:4.5em 1fr 4.8em;white-space:nowrap;gap:8px;align-items:center;font-size:13px;color:var(--dim)}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--wood)}
+.prog{background:var(--card);border-radius:var(--r);padding:14px 16px;margin-bottom:8px}
+.prog h3{margin:0 0 6px;font-size:16px}
+.back{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+.back h3{margin:0 0 4px;font-size:16px}
+.back p{margin:0 0 10px;color:var(--dim);font-size:14px}
+.empty{color:var(--dim);text-align:center;padding:32px 8px}
+</style>
+<section id="vH" hidden>
+  <div class="stats">
+    <div><b class="num" id="sWeek">0</b><span>sessions this week</span></div>
+    <div><b class="num" id="sTime">0:00</b><span>hang time this week</span></div>
+    <div><b class="num" id="sAll">0</b><span>sessions total</span></div>
+  </div>
+  <div id="progress"></div>
+  <div id="hList"></div>
+  <div class="back">
+    <h3>Backup</h3>
+    <p>Your log lives only on this phone. Export now and then so clearing browser data can't wipe it.</p>
+    <div class="row">
+      <button class="ghost" id="exp">Export file</button>
+      <button class="ghost" id="copy">Copy data</button>
+      <button class="ghost" id="impB">Import</button>
+    </div>
+    <input type="file" id="imp" accept="application/json,.json" hidden>
+    <p id="bMsg" style="margin-top:8px"></p>
+  </div>
+</section>
+
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+.sheet>div{max-width:720px;margin:0 auto}
+.sheet h2{font-size:26px;margin:4px 0 16px;line-height:1.1}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.f label{font-weight:600}
+.f label small{display:block;color:var(--dim);font-weight:400;font-size:13px}
+.f input[type=text],.f select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+.f.wide{grid-template-columns:1fr}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;padding:0;font-size:22px}
+.step input{width:4.2em;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 4px;font-size:17px;font-variant-numeric:tabular-nums}
+.tot{color:var(--dim);margin:14px 0}
+.sheet .row{margin-top:14px}
+</style>
+<section class="sheet" id="vE" hidden>
+  <div>
+    <h2 id="eTitle">Edit workout</h2>
+    <form id="eForm" novalidate>
+      <div class="f wide"><label for="eName">Name</label><input type="text" id="eName" maxlength="60" required></div>
+      <div class="f"><label for="eGrip">Grip</label>
+        <select id="eGrip"></select></div>
+      <div id="eNums"></div>
+      <p class="tot num" id="eTot"></p>
+      <div class="row">
+        <button type="button" class="ghost" id="eCancel">Cancel</button>
+        <button type="submit" class="pri">Save</button>
+      </div>
+      <div class="row"><button type="button" class="danger" id="eDel">Delete workout</button></div>
+    </form>
+  </div>
+</section>
+
+<style>
+#vT{position:fixed;inset:0;z-index:30;display:grid;grid-template-rows:auto 1fr auto;background:var(--prep);color:#111;transition:background .25s;padding:calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));text-align:center}
+#vT.hang{background:var(--hang)}#vT.rest{background:var(--rest)}#vT.setrest{background:var(--set)}#vT.done{background:var(--bg);color:var(--ink)}
+#vT .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:8px}
+#vT .top span{text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vT .top button{background:rgba(0,0,0,.18);color:inherit;flex:none}
+#tMid{display:grid;align-content:center;gap:4px}
+#tPhase{font-size:clamp(28px,9vw,48px);font-weight:800;letter-spacing:-.02em;line-height:1}
+#tSec{font-size:clamp(120px,46vw,260px);font-weight:800;line-height:.95;letter-spacing:-.04em}
+#tCount{font-size:22px;font-weight:700}
+#tNext{font-size:16px;opacity:.75}
+#tBar{height:8px;background:rgba(0,0,0,.2);border-radius:4px;overflow:hidden;margin-bottom:14px}
+#tBar i{display:block;height:100%;width:0;background:rgba(0,0,0,.55)}
+#vT .ctl{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px}
+#vT .ctl button{min-height:64px;font-size:18px;background:rgba(0,0,0,.2);color:inherit}
+#vT .ctl #tPause{background:#111;color:#fff}
+#tHint{font-size:13px;opacity:.7;margin:8px 0 0}
+</style>
+<section id="vT" hidden aria-live="polite">
+  <div class="top"><span id="tName"></span><button id="tStop">End</button></div>
+  <div id="tMid">
+    <div id="tPhase">Get ready</div>
+    <div id="tSec" class="num">5</div>
+    <div id="tCount" class="num"></div>
+    <div id="tNext"></div>
+  </div>
+  <div>
+    <div id="tBar"><i></i></div>
+    <div class="ctl">
+      <button id="tBack" aria-label="Restart this step">⟲</button>
+      <button id="tPause">Pause</button>
+      <button id="tSkip" aria-label="Skip this step">Skip</button>
+    </div>
+    <p id="tHint">Ringer on for beeps. Screen stays awake while the timer runs.</p>
+  </div>
+</section>
+
+<section class="sheet" id="vS" hidden>
+  <div>
+    <h2>Log session</h2>
+    <p class="tot" id="sSum"></p>
+    <form id="sForm" novalidate>
+      <div id="sNums"></div>
+      <div class="f"><label for="sRpe">Effort (RPE)<small>10 = nothing left</small></label>
+        <select id="sRpe"><option value="">–</option></select></div>
+      <div class="f wide"><label for="sNotes">Notes</label><textarea id="sNotes" rows="3" placeholder="Felt strong, left hand slipping on rep 8…"></textarea></div>
+      <div class="row">
+        <button type="button" class="ghost" id="sDiscard">Discard</button>
+        <button type="submit" class="pri">Save to log</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmt = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+const kg = w => (w > 0 ? '+' : '') + w + ' kg';
+
+const GRIPS = ['Half crimp','Open hand','Full crimp','3-finger drag','Front 3','Front 2','Back 2','Middle 2','Pinch','Sloper','Jug','Other'];
+const FIELDS = [
+  ['edge','Edge','mm',5,60,1],
+  ['weight','Added weight','kg, negative = assisted',-60,100,0.5],
+  ['hang','Hang','seconds',1,120,1],
+  ['repRest','Rest between hangs','seconds',0,600,5],
+  ['reps','Hangs per set','',1,50,1],
+  ['sets','Sets','',1,20,1],
+  ['setRest','Rest between sets','seconds',0,900,15],
+  ['prep','Get-ready countdown','seconds',0,60,1]
+];
+const DEFAULT = [
+  {id:'w-max25', name:'Max hangs', grip:'Half crimp', edge:25, weight:0, hang:10, repRest:50, reps:10, sets:1, setRest:180, prep:10},
+  {id:'w-repeat', name:'7/3 repeaters', grip:'Half crimp', edge:20, weight:0, hang:7, repRest:3, reps:6, sets:4, setRest:180, prep:10}
+];
+
+/* ---------- storage ---------- */
+const KW = 'hb.workouts.v1', KL = 'hb.log.v1';
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : d; } catch { return d; } };
+const save = () => { try { localStorage.setItem(KW, JSON.stringify(W)); localStorage.setItem(KL, JSON.stringify(L)); } catch (e) { alert('Could not save: ' + e.message); } };
+let W = load(KW, null) || DEFAULT.map(w => ({...w}));
+let L = load(KL, []);
+try { navigator.storage?.persist?.(); } catch {}
+
+/* ---------- workouts view ---------- */
+const plan = w => {
+  const per = w.reps * w.hang + (w.reps - 1) * w.repRest;
+  return w.prep + w.sets * per + (w.sets - 1) * w.setRest;
+};
+const desc = w => {
+  const set = `${w.reps} × ${w.hang}s hang, ${w.repRest}s rest`;
+  return (w.sets > 1 ? `${w.sets} sets of ${set} · ${w.setRest}s between sets` : set);
+};
+function renderW() {
+  $('wList').innerHTML = W.map(w => `
+    <article class="wk">
+      <h2>${esc(w.name)}</h2>
+      <p class="big num">${w.edge}mm · ${esc(w.grip)}${w.weight ? ' · ' + kg(w.weight) : ''}</p>
+      <p class="num">${desc(w)} · ${fmt(plan(w))} total</p>
+      <div class="row">
+        <button class="ghost" data-edit="${esc(w.id)}">Edit</button>
+        <button class="pri start" data-start="${esc(w.id)}">Start</button>
+      </div>
+    </article>`).join('') || '<p class="empty">No workouts yet.</p>';
+}
+$('wList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.edit) openEdit(b.dataset.edit);
+  if (b.dataset.start) startTimer(W.find(w => w.id === b.dataset.start));
+});
+$('addW').addEventListener('click', () => openEdit(null));
+
+/* ---------- tabs ---------- */
+function tab(h) {
+  $('vW').hidden = h; $('vH').hidden = !h;
+  $('tabW').setAttribute('aria-selected', !h); $('tabH').setAttribute('aria-selected', h);
+  if (h) renderH();
+  try { localStorage.setItem('hb.tab', h ? 'h' : 'w'); } catch {}
+}
+$('tabW').addEventListener('click', () => tab(false));
+$('tabH').addEventListener('click', () => tab(true));
+
+/* ---------- steppers ---------- */
+function stepper(prefix, key, label, sub, min, max, step, val) {
+  return `<div class="f"><label for="${prefix}${key}">${label}${sub ? `<small>${sub}</small>` : ''}</label>
+    <div class="step"><button type="button" data-d="-${step}" data-t="${prefix}${key}" aria-label="Decrease ${label}">−</button>
+    <input type="number" inputmode="decimal" id="${prefix}${key}" min="${min}" max="${max}" step="${step}" value="${val}">
+    <button type="button" data-d="${step}" data-t="${prefix}${key}" aria-label="Increase ${label}">+</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-d]'); if (!b) return;
+  const i = $(b.dataset.t), d = +b.dataset.d;
+  const v = Math.min(+i.max, Math.max(+i.min, Math.round(((+i.value || 0) + d) * 10) / 10));
+  i.value = v; i.dispatchEvent(new Event('input', {bubbles: true}));
+});
+const num = (id, min, max) => { const v = parseFloat($(id).value); return isNaN(v) ? min : Math.min(max, Math.max(min, v)); };
+
+/* ---------- editor ---------- */
+let editing = null;
+$('eGrip').innerHTML = GRIPS.map(g => `<option>${g}</option>`).join('');
+function openEdit(id) {
+  const w = id ? W.find(x => x.id === id) : {...DEFAULT[0], id: null, name: ''};
+  editing = id;
+  $('eTitle').textContent = id ? 'Edit workout' : 'New workout';
+  $('eName').value = w.name;
+  $('eGrip').value = GRIPS.includes(w.grip) ? w.grip : 'Other';
+  $('eNums').innerHTML = FIELDS.map(([k, l, s, mi, ma, st]) => stepper('e_', k, l, s, mi, ma, st, w[k])).join('');
+  $('eDel').hidden = !id;
+  eTotal(); $('vE').hidden = false; $('vE').scrollTop = 0;
+}
+function readEdit() {
+  const o = {name: $('eName').value.trim() || 'Untitled', grip: $('eGrip').value};
+  FIELDS.forEach(([k, , , mi, ma]) => o[k] = num('e_' + k, mi, ma));
+  ['reps','sets','hang'].forEach(k => o[k] = Math.round(o[k]));
+  return o;
+}
+function eTotal() { $('eTot').textContent = 'Total time ' + fmt(plan(readEdit())); }
+$('eNums').addEventListener('input', eTotal);
+$('eCancel').addEventListener('click', () => $('vE').hidden = true);
+$('eDel').addEventListener('click', () => {
+  if (!confirm('Delete this workout? Your logged sessions stay.')) return;
+  W = W.filter(w => w.id !== editing); save(); renderW(); $('vE').hidden = true;
+});
+$('eForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const o = readEdit();
+  if (editing) Object.assign(W.find(w => w.id === editing), o);
+  else W.push({id: 'w-' + uid(), ...o});
+  save(); renderW(); $('vE').hidden = true;
+});
+
+/* ---------- audio, vibration, wake lock ---------- */
+let ac = null, lock = null;
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); tone(1, 0.01, 0.0001); } catch {}
+}
+function tone(f, d, g = 0.35) {
+  if (!ac) return;
+  try {
+    const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+    o.type = 'sine'; o.frequency.value = f;
+    v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(v).connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch {}
+}
+const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+async function wake() { try { if (!lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } } catch {} }
+function sleep() { try { lock?.release(); } catch {} lock = null; }
+
+/* ---------- timer ---------- */
+let T = null;
+const LABEL = {prep: 'Get ready', hang: 'Hang', rest: 'Rest', setrest: 'Set rest'};
+function build(w) {
+  const s = [];
+  if (w.prep > 0) s.push({type: 'prep', dur: w.prep});
+  for (let i = 1; i <= w.sets; i++) for (let r = 1; r <= w.reps; r++) {
+    s.push({type: 'hang', dur: w.hang, set: i, rep: r});
+    if (r < w.reps && w.repRest > 0) s.push({type: 'rest', dur: w.repRest, set: i, rep: r});
+    else if (r === w.reps && i < w.sets && w.setRest > 0) s.push({type: 'setrest', dur: w.setRest, set: i, rep: r});
+  }
+  return s;
+}
+function startTimer(w) {
+  if (!w) return;
+  unlockAudio(); wake();
+  const steps = build(w);
+  T = {w: {...w}, steps, i: -1, end: 0, paused: false, left: 0, done: 0, beep: null, start: Date.now(), total: steps.reduce((a, s) => a + s.dur, 0), iv: null};
+  $('tName').textContent = w.name;
+  $('vT').hidden = false; $('tPause').textContent = 'Pause';
+  next(Date.now(), true);
+  T.iv = setInterval(tick, 100);
+  tick();
+}
+function next(now, sound) {
+  T.i++;
+  if (T.i >= T.steps.length) return finish(true);
+  const s = T.steps[T.i];
+  T.end = now + s.dur * 1000; T.beep = null;
+  $('vT').className = s.type;
+  $('tPhase').textContent = LABEL[s.type];
+  const w = T.w;
+  $('tCount').textContent = s.type === 'prep' ? `${w.reps * w.sets} hangs · ${w.edge}mm` :
+    `Hang ${s.rep} of ${w.reps}` + (w.sets > 1 ? ` · Set ${s.set} of ${w.sets}` : '');
+  const n = T.steps[T.i + 1];
+  $('tNext').textContent = n ? `Next: ${LABEL[n.type]} ${n.dur}s` : 'Last one';
+  if (sound) {
+    if (s.type === 'hang') { tone(1320, 0.45); buzz(250); }
+    else if (s.type !== 'prep') { tone(520, 0.5); buzz([90, 60, 90]); }
+  }
+}
+function tick() {
+  if (!T || T.paused) return;
+  const now = Date.now();
+  let moved = false;
+  while (T && now >= T.end) {
+    if (T.steps[T.i].type === 'hang') T.done++;
+    const at = T.end;
+    if (T.i + 1 >= T.steps.length) return finish(true);
+    next(at, false); moved = true;
+  }
+  if (moved) { const s = T.steps[T.i]; if (s.type === 'hang') { tone(1320, 0.45); buzz(250); } else { tone(520, 0.5); buzz([90, 60, 90]); } }
+  const s = T.steps[T.i], left = (T.end - now) / 1000, sec = Math.ceil(left);
+  $('tSec').textContent = s.dur >= 60 && sec >= 60 ? fmt(sec) : sec;
+  if (sec <= 3 && sec >= 1 && T.beep !== sec) { T.beep = sec; tone(s.type === 'hang' ? 660 : 880, 0.12); }
+  const elapsed = T.steps.slice(0, T.i).reduce((a, x) => a + x.dur, 0) + (s.dur - left);
+  $('tBar').firstElementChild.style.width = Math.min(100, elapsed / T.total * 100) + '%';
+}
+$('tPause').addEventListener('click', () => {
+  if (!T) return;
+  if (T.paused) { T.end = Date.now() + T.left; T.paused = false; $('tPause').textContent = 'Pause'; $('tPhase').textContent = LABEL[T.steps[T.i].type]; wake(); }
+  else { T.left = T.end - Date.now(); T.paused = true; $('tPause').textContent = 'Resume'; $('tPhase').textContent = 'Paused'; }
+});
+$('tSkip').addEventListener('click', () => { if (!T) return; if (T.paused) $('tPause').click(); next(Date.now(), true); tick(); });
+$('tBack').addEventListener('click', () => {
+  if (!T) return; const s = T.steps[T.i];
+  T.end = Date.now() + s.dur * 1000; T.beep = null; if (T.paused) T.left = s.dur * 1000; tick();
+});
+$('tStop').addEventListener('click', () => {
+  if (!T) return;
+  if (T.done === 0 && !confirm('End now? Nothing has been completed yet.')) return;
+  finish(false);
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T && !T.paused) { wake(); tick(); } });
+
+function finish(full) {
+  if (!T) return;
+  clearInterval(T.iv); sleep();
+  if (full) { tone(1320, 0.2); setTimeout(() => tone(1320, 0.2), 260); setTimeout(() => tone(1760, 0.5), 520); buzz([200, 100, 200, 100, 400]); }
+  const r = T; T = null;
+  $('vT').hidden = true;
+  openSave(r, full);
+}
+
+/* ---------- save session ---------- */
+let pending = null;
+const sRpe = $('sRpe');
+for (let i = 1; i <= 10; i++) sRpe.insertAdjacentHTML('beforeend', `<option>${i}</option>`);
+function openSave(r, full) {
+  const w = r.w, planned = w.reps * w.sets;
+  pending = {w, planned, start: r.start, mins: (Date.now() - r.start) / 60000};
+  $('sSum').textContent = `${w.name} · ${full ? 'finished' : 'ended early'} · ${Math.round(pending.mins)} min`;
+  $('sNums').innerHTML =
+    stepper('s_', 'done', 'Hangs completed', `of ${planned} planned`, 0, planned, 1, Math.min(planned, r.done)) +
+    stepper('s_', 'weight', 'Added weight', 'kg', -60, 100, 0.5, w.weight) +
+    stepper('s_', 'edge', 'Edge', 'mm', 5, 60, 1, w.edge);
+  sRpe.value = ''; $('sNotes').value = '';
+  $('vS').hidden = false; $('vS').scrollTop = 0;
+}
+$('sDiscard').addEventListener('click', () => {
+  if (!confirm('Discard this session without logging it?')) return;
+  pending = null; $('vS').hidden = true;
+});
+$('sForm').addEventListener('submit', e => {
+  e.preventDefault(); if (!pending) return;
+  const w = pending.w;
+  L.push({
+    id: 'l-' + uid(), ts: pending.start, wid: w.id, name: w.name, grip: w.grip,
+    edge: num('s_edge', 5, 60), weight: num('s_weight', -60, 100),
+    hang: w.hang, repRest: w.repRest, reps: w.reps, sets: w.sets, setRest: w.setRest,
+    planned: pending.planned, done: Math.round(num('s_done', 0, pending.planned)),
+    rpe: sRpe.value ? +sRpe.value : null, notes: $('sNotes').value.trim()
+  });
+  save(); pending = null; $('vS').hidden = true; tab(true);
+});
+
+/* ---------- history ---------- */
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+const dayName = t => new Date(t).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'});
+function weekStart() { const d = new Date(); d.setHours(0, 0, 0, 0); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return d.getTime(); }
+function renderH() {
+  const ws = weekStart(), wk = L.filter(x => x.ts >= ws);
+  $('sWeek').textContent = wk.length;
+  $('sTime').textContent = fmt(wk.reduce((a, x) => a + x.done * x.hang, 0));
+  $('sAll').textContent = L.length;
+
+  // progress: last 8 sessions per workout name, by added weight
+  const by = {};
+  [...L].sort((a, b) => a.ts - b.ts).forEach(x => (by[x.name] = by[x.name] || []).push(x));
+  const groups = Object.entries(by).filter(([, a]) => a.length >= 2);
+  $('progress').innerHTML = groups.map(([n, a]) => {
+    const last = a.slice(-8), ws_ = last.map(x => x.weight), lo = Math.min(0, ...ws_), hi = Math.max(...ws_), span = hi - lo || 1;
+    return `<div class="prog"><h3>${esc(n)}</h3><div class="bars">${last.map(x => `
+      <div class="bar"><span>${new Date(x.ts).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}</span>
+      <i style="width:${Math.max(4, (x.weight - lo) / span * 100)}%"></i><span class="num">${kg(x.weight)}</span></div>`).join('')}</div>
+      <p class="m" style="margin:0;color:var(--dim);font-size:13px">Added weight, last ${last.length} sessions</p></div>`;
+  }).join('');
+
+  const sorted = [...L].sort((a, b) => b.ts - a.ts);
+  let html = '', cur = '';
+  for (const x of sorted) {
+    const k = dayKey(x.ts);
+    if (k !== cur) { cur = k; html += `<div class="day">${esc(dayName(x.ts))}</div>`; }
+    const time = new Date(x.ts).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+    const proto = `${x.reps}×${x.hang}s / ${x.repRest}s` + (x.sets > 1 ? ` × ${x.sets} sets` : '');
+    html += `<details class="ent"><summary>
+      <div class="t"><span>${esc(x.name)}</span><small>${esc(time)}</small></div>
+      <div class="m num">${x.done}/${x.planned} hangs · ${x.edge}mm ${esc(x.grip)} · ${kg(x.weight)}${x.rpe ? ' · RPE ' + x.rpe : ''}</div>
+      </summary>
+      <div class="m num">${esc(proto)} · ${fmt(x.done * x.hang)} under tension</div>
+      ${x.notes ? `<p class="n">${esc(x.notes)}</p>` : ''}
+      <div class="row"><button class="danger" data-del="${esc(x.id)}">Delete entry</button></div>
+    </details>`;
+  }
+  $('hList').innerHTML = html || '<p class="empty">No sessions logged yet. Finish a workout and it lands here.</p>';
+}
+$('hList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-del]'); if (!b) return;
+  if (!confirm('Delete this logged session?')) return;
+  L = L.filter(x => x.id !== b.dataset.del); save(); renderH();
+});
+
+/* ---------- backup ---------- */
+const dump = () => JSON.stringify({app: 'hangboard', v: 1, exported: new Date().toISOString(), workouts: W, log: L}, null, 1);
+const msg = t => $('bMsg').textContent = t;
+$('exp').addEventListener('click', () => {
+  const d = new Date(), name = `hangboard-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  const blob = new Blob([dump()], {type: 'application/json'});
+  try {
+    const f = new File([blob], name, {type: 'application/json'});
+    if (navigator.canShare?.({files: [f]})) { navigator.share({files: [f], title: 'Hangboard backup'}).then(() => msg('Backup shared.')).catch(() => {}); return; }
+  } catch {}
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  msg('Backup downloaded.');
+});
+$('copy').addEventListener('click', () => {
+  navigator.clipboard?.writeText(dump()).then(() => msg('Copied. Paste it into a note or email to yourself.'), () => msg('Copy was blocked. Use Export file instead.'));
+});
+$('impB').addEventListener('click', () => $('imp').click());
+$('imp').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.log) || !Array.isArray(d.workouts)) throw new Error('not a hangboard backup');
+    const ids = new Set(L.map(x => x.id)), wids = new Set(W.map(x => x.id));
+    const nl = d.log.filter(x => x && x.id && typeof x.ts === 'number' && !ids.has(x.id));
+    const nw = d.workouts.filter(x => x && x.id && !wids.has(x.id));
+    L = L.concat(nl); W = W.concat(nw); save(); renderW(); renderH();
+    msg(`Imported ${nl.length} sessions and ${nw.length} workouts. Nothing was overwritten.`);
+  } catch (err) { msg('Could not import: ' + err.message); }
+});
+
+/* ---------- boot ---------- */
+renderW();
+let t0 = 'w'; try { t0 = localStorage.getItem('hb.tab') || 'w'; } catch {}
+tab(t0 === 'h');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
